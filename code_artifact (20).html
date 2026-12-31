@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ГУ ДСНС України у м. Бориспіль · UKRAINE GTA 02</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: radial-gradient(circle at top right, #0f172a, #020617 65%);
+      color: #e2e8f0;
+      margin: 0;
+      min-height: 100vh;
+    }
+    /* Темний стильний скролбар */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; border: 2px solid #0f172a; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    * { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
+
+    .glass {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 18px 40px -15px rgba(0, 0, 0, 0.65);
+    }
+    .input-dark {
+      background: rgba(2, 6, 23, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 10px 12px;
+      width: 100%;
+      outline: none;
+      font-size: 13px;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .input-dark:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+    }
+    .doc-a4 {
+      background: #ffffff;
+      color: #0f172a;
+      font-family: 'Times New Roman', serif;
+      padding: 36px 42px;
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="fixed top-4 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none"></div>
+  <div id="alert-overlay-root"></div>
+
+  <script>
+    // =========================================================================
+    // 1. КОНСТАНТИ ТА ДОВІДНИКИ
+    // =========================================================================
+    const STORAGE_KEY = 'dsns_boryspil_state_v4';
+    const SESSION_KEY = 'dsns_boryspil_session_v4';
+    const APPS_CLOUD_TOPIC = 'dsns-boryspil-02-apps-6915374';
+
+    const RANKS = [
+      'Рядовий',
+      'Сержант',
+      'Старшина',
+      'Прапорщик',
+      'Молодший лейтенант',
+      'Лейтенант',
+      'Старший лейтенант',
+      'Капітан',
+      'Майор',
+      'Підполковник',
+      'Полковник',
+      'Генерал'
+    ];
+
+    const DIVISIONS = ['ОРСЗН', 'ДНБ', 'АПЗ', 'УАВ', 'Керівництво'];
+
+    const FACTIONS_LIST = [
+      'СБУ (Служба безпеки України)',
+      'НПУ (Національна поліція України)',
+      'ЗСУ (Збройні сили України)',
+      'МОЗ (Міністерство охорони здоров\'я)',
+      'ВРУ (Верховна Рада України)',
+      'Мерія м. Дніпро',
+      'Мерія м. Харків',
+      'Укрзалізниця',
+      'ЗМІ (Засоби масової інформації)',
+      'ДКВС (Державна кримінально-виконавча служба)'
+    ];
+
+    const BONUS_AMOUNTS = [25000, 50000, 100000, 250000, 500000, 1000000];
+    const REPRIMAND_REASONS = [
+      'Порушення статуту ДСНС',
+      'Невиконання наказу керівництва',
+      'Прогул робочої зміни',
+      'Неадекватна поведінка / порушення субординації',
+      'Порушення правил використання службового транспорту'
+    ];
+    const FIRE_REASONS = [
+      'ЗВБ (За власним бажанням)',
+      '3/3 доган',
+      'Порушення статуту ДСНС',
+      'Профнепридатність',
+      'Втрата довіри керівництва'
+    ];
+
+    const DEFAULT_STATE = {
+      personnel: [
+        { id: 'u-gen', name: 'Богдан маленький', gameId: '6915374', pass: 'DSNS2026', rank: 'Генерал', division: 'Керівництво', reprimands: 0, balance: 2500000, signature: '' },
+        { id: 'u-col', name: 'Олександр Коваленко', gameId: '10002', pass: 'col123', rank: 'Полковник', division: 'ДНБ', reprimands: 0, balance: 850000, signature: '' },
+        { id: 'u-sgt', name: 'Ірина Савченко', gameId: '10003', pass: 'sgt123', rank: 'Сержант', division: 'ДНБ', reprimands: 0, balance: 120000, signature: '' }
+      ],
+      applications: [],
+      fired: [],
+      blacklist: [],
+      tasks: [],
+      bonuses: [],
+      vacations: [],
+      fleet: [
+        { id: 'v1', name: 'Mercedes Atego №1', type: 'Автоцистерна', busy: false, crew: [], startedAt: null },
+        { id: 'v2', name: 'Mercedes Atego №2', type: 'Автоцистерна', busy: false, crew: [], startedAt: null },
+        { id: 'v3', name: 'Mercedes Atego №3', type: 'Автоцистерна', busy: false, crew: [], startedAt: null },
+        { id: 'v4', name: 'MAN TGM', type: 'Пожежне авто', busy: false, crew: [], startedAt: null },
+        { id: 'v5', name: 'Spartan', type: 'Розмінування', busy: false, crew: [], startedAt: null },
+        { id: 'v6', name: 'Airbus H135', type: 'Авіація', busy: false, crew: [], startedAt: null }
+      ],
+      dutyLog: [],
+      notifications: [], // { id, targetId, title, message, color, readBy: [], createdAt }
+      docDraft: {
+        mode: 'order',
+        faction: FACTIONS_LIST[0],
+        docNumber: '№ 142-ДНБ',
+        date: new Date().toISOString().slice(0, 10),
+        checkType: 'Планова',
+        commission: 'Полковник Олександр Коваленко (голова), Сержант Ірина Савченко',
+        grade: '5/5 — Відмінно (порушень не виявлено)',
+        notes: 'Порушень вимог пожежної та техногенної безпеки не виявлено.'
+      }
+    };
+
+    // =========================================================================
+    // 2. СТАН ДОДАТКУ ТА ЗБЕРЕЖЕННЯ
+    // =========================================================================
+    let state = loadState();
+    let currentUserId = localStorage.getItem(SESSION_KEY) || null;
+    let currentTab = 'dashboard';
+    let loginTab = 'login';
+    let seenNotifIds = new Set();
+    let appsChannelStatus = 'Очікування перевірки...';
+    let appsPollInterval = null;
+    let appsEventSource = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return { ...structuredClone(DEFAULT_STATE), ...parsed };
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      // Гарантуємо, що Генерал завжди існує
+      if (!state.personnel.some(p => String(p.gameId) === '6915374')) {
+        state.personnel.unshift(structuredClone(DEFAULT_STATE.personnel[0]));
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      syncSessionWithPersonnel();
+    }
+
+    function getCurrentMember() {
+      if (!currentUserId) return null;
+      return state.personnel.find(p => p.id === currentUserId) || null;
+    }
+
+    function isHighCommand(member) {
+      if (!member) return false;
+      const idx = RANKS.indexOf(member.rank);
+      return idx >= RANKS.indexOf('Полковник');
+    }
+
+    function getRankBadge(rank) {
+      const idx = RANKS.indexOf(rank);
+      const medal = idx >= 11 ? '⭐' : idx >= 10 ? '🏅' : idx >= 8 ? '🎖️' : idx >= 4 ? '🛡️' : '🔹';
+      const color = idx >= 11 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+        : idx >= 10 ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+        : idx >= 8 ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+        : 'bg-slate-700/60 text-slate-200 border-slate-600/60';
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold ${color}">${medal} ${rank}</span>`;
+    }
+
+    function formatMoney(n) {
+      return Number(n || 0).toLocaleString('uk-UA') + ' ₴';
+    }
+
+    function formatDuration(ms) {
+      const sec = Math.max(0, Math.floor(ms / 1000));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // 3. ЗВУК, СПОВІЩЕННЯ, МОДАЛКИ ТА ПОВНОЕКРАННІ ВІКНА
+    // =========================================================================
+    function playAlertSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.36);
+      } catch {}
+    }
+
+    function showToast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const colors = {
+        info: 'border-sky-500/40 bg-slate-900/95 text-sky-200',
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-200',
+        error: 'border-rose-500/40 bg-slate-900/95 text-rose-200',
+        warning: 'border-amber-500/40 bg-slate-900/95 text-amber-200'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-xl border px-4 py-3 text-xs font-semibold shadow-2xl ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function showOverlayAlert(icon, title, message, colorClass = 'from-sky-500 to-blue-600') {
+      const root = document.getElementById('alert-overlay-root');
+      if (!root) return;
+      root.innerHTML = `
+        <div class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+          <div class="w-full max-w-md glass rounded-3xl p-6 text-center space-y-4 border border-slate-700/80">
+            <div class="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br ${colorClass} flex items-center justify-center text-3xl shadow-lg">${icon}</div>
+            <h3 class="text-xl font-black text-white">${title}</h3>
+            <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">${message}</p>
+            <button onclick="document.getElementById('alert-overlay-root').innerHTML=''" class="w-full py-3 rounded-2xl bg-gradient-to-r ${colorClass} text-white font-bold text-sm hover:opacity-95 transition">Зрозуміло</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function openModal(title, htmlBody) {
+      const root = document.getElementById('modal-root');
+      if (!root) return;
+      root.innerHTML = `
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4" onclick="if(event.target===this) closeModal()">
+          <div class="w-full max-w-lg glass rounded-3xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-extrabold text-white">${title}</h3>
+              <button onclick="closeModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">✕</button>
+            </div>
+            <div>${htmlBody}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      if (root) root.innerHTML = '';
+    }
+
+    function pushNotif(targetId, title, message, color = 'sky') {
+      state.notifications.unshift({
+        id: 'n-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        targetId, // userId або 'HIGH_COMMAND' або 'ALL'
+        title,
+        message,
+        color,
+        createdAt: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })
+      });
+      if (state.notifications.length > 60) state.notifications = state.notifications.slice(0, 60);
+    }
+
+    function syncSessionWithPersonnel() {
+      if (!currentUserId) return;
+      const member = getCurrentMember();
+      if (!member) {
+        const wasBlacklisted = state.blacklist.find(b => b.memberId === currentUserId);
+        const wasFired = state.fired.find(f => f.memberId === currentUserId);
+        currentUserId = null;
+        localStorage.removeItem(SESSION_KEY);
+        renderApp();
+        if (wasBlacklisted) {
+          showOverlayAlert('⛔', 'Вас внесено до Чорного списку (ЧС)', `Строк: ${wasBlacklisted.term}\nПричина: ${wasBlacklisted.reason}`, 'from-rose-600 to-red-700');
+        } else if (wasFired) {
+          showOverlayAlert('🚪', 'Вас звільнено з ДСНС', `Причина: ${wasFired.reason}`, 'from-rose-600 to-orange-600');
+        }
+        return;
+      }
+
+      // Показати нові особисті сповіщення
+      const relevant = state.notifications.filter(n =>
+        (n.targetId === member.id || n.targetId === 'ALL' || (n.targetId === 'HIGH_COMMAND' && isHighCommand(member))) &&
+        !seenNotifIds.has(n.id)
+      );
+      if (relevant.length > 0) {
+        relevant.forEach(n => seenNotifIds.add(n.id));
+        const latest = relevant[0];
+        const map = {
+          emerald: ['💰', 'from-emerald-500 to-teal-600'],
+          amber: ['📋', 'from-amber-500 to-orange-600'],
+          rose: ['⚠️', 'from-rose-500 to-red-600'],
+          sky: ['🔔', 'from-sky-500 to-blue-600']
+        };
+        const [icon, grad] = map[latest.color] || map.sky;
+        playAlertSound();
+        showOverlayAlert(icon, latest.title, latest.message, grad);
+      }
+    }
+
+    // =========================================================================
+    // 4. ОТРИМАННЯ ТА ВІДПРАВКА ЗАЯВОК ЧЕРЕЗ NTFY (БЕЗ ПАРОЛІВ / БЕЗ FIREBASE)
+    // =========================================================================
+    async function sendApplicationToCloud(appObj) {
+      const payload = JSON.stringify({ type: 'DSNS_APP', data: appObj });
+      try {
+        await fetch(`https://ntfy.sh/${APPS_CLOUD_TOPIC}`, {
+          method: 'POST',
+          body: payload,
+          headers: { 'Title': 'New DSNS Application' }
+        });
+      } catch {
+        // Резервна відправка без CORS
+        try {
+          fetch(`https://ntfy.sh/${APPS_CLOUD_TOPIC}`, { method: 'POST', mode: 'no-cors', body: payload });
+        } catch {}
+      }
+    }
+
+    function mergeIncomingApplication(appObj) {
+      if (!appObj || !appObj.id) return false;
+      if (state.applications.some(a => a.id === appObj.id)) return false;
+      state.applications.unshift(appObj);
+      return true;
+    }
+
+    async function loadRecentApplications() {
+      try {
+        const res = await fetch(`https://ntfy.sh/${APPS_CLOUD_TOPIC}/json?poll=1&since=all`);
+        if (!res.ok) {
+          appsChannelStatus = `Помилка каналу (HTTP ${res.status}) — спробуй пізніше`;
+          return;
+        }
+        appsChannelStatus = 'Канал підключено · Онлайн';
+        const text = await res.text();
+        let added = 0;
+        for (const line of text.split('\n')) {
+          if (!line.trim()) continue;
+          try {
+            const evt = JSON.parse(line);
+            if (evt.event === 'message' && evt.message) {
+              const parsed = JSON.parse(evt.message);
+              if (parsed.type === 'DSNS_APP' && mergeIncomingApplication(parsed.data)) added++;
+            }
+          } catch {}
+        }
+        if (added > 0) {
+          const me = getCurrentMember();
+          if (me && isHighCommand(me)) {
+            playAlertSound();
+            showOverlayAlert('📩', `Нова заявка на вступ! (+${added})`, 'Зайдіть у розділ «Заявки на вступ», щоб розглянути кандидата.', 'from-sky-500 to-indigo-600');
+          }
+          saveState();
+          renderApp();
+        }
+      } catch {
+        appsChannelStatus = 'Немає з\'єднання (перевір інтернет або AdBlock)';
+      }
+    }
+
+    function listenIncomingApplications() {
+      loadRecentApplications();
+      if (!appsPollInterval) {
+        appsPollInterval = setInterval(loadRecentApplications, 20000);
+      }
+      if (appsEventSource) return;
+      try {
+        appsEventSource = new EventSource(`https://ntfy.sh/${APPS_CLOUD_TOPIC}/sse`);
+        appsEventSource.onmessage = (e) => {
+          try {
+            const evt = JSON.parse(e.data);
+            if (evt.message) {
+              const parsed = JSON.parse(evt.message);
+              if (parsed.type === 'DSNS_APP' && mergeIncomingApplication(parsed.data)) {
+                const me = getCurrentMember();
+                if (me && isHighCommand(me)) {
+                  playAlertSound();
+                  showOverlayAlert('📩', 'Нова заявка на вступ! (+1)', `Кандидат: ${parsed.data.name} (ID: ${parsed.data.gameId})`, 'from-sky-500 to-indigo-600');
+                }
+                saveState();
+                renderApp();
+              }
+            }
+          } catch {}
+        };
+      } catch {}
+    }
+
+    // =========================================================================
+    // 5. АВТОРИЗАЦІЯ ТА ЗАЯВКА НА ВСТУП
+    // =========================================================================
+    function switchLoginTab(tab) {
+      loginTab = tab;
+      renderApp();
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const nick = document.getElementById('login-nick').value.trim().toLowerCase();
+      const gameId = document.getElementById('login-id').value.trim();
+      const pass = document.getElementById('login-pass').value;
+
+      // Гарантований вхід для Генерала
+      if (gameId === '6915374' && pass === 'DSNS2026' && (nick === 'богдан маленький' || nick === '')) {
+        let gen = state.personnel.find(p => String(p.gameId) === '6915374');
+        if (!gen) {
+          gen = structuredClone(DEFAULT_STATE.personnel[0]);
+          state.personnel.unshift(gen);
+        }
+        currentUserId = gen.id;
+        localStorage.setItem(SESSION_KEY, currentUserId);
+        currentTab = 'dashboard';
+        saveState();
+        renderApp();
+        showToast('Ласкаво просимо, Генерале Богдан маленький!', 'success');
+        return;
+      }
+
+      const member = state.personnel.find(p =>
+        String(p.gameId) === gameId &&
+        p.pass === pass &&
+        p.name.trim().toLowerCase() === nick
+      );
+      if (!member) {
+        showToast('Невірний Нікнейм, ID або пароль!', 'error');
+        return;
+      }
+      currentUserId = member.id;
+      localStorage.setItem(SESSION_KEY, currentUserId);
+      currentTab = 'dashboard';
+      renderApp();
+    }
+
+    async function handleApply(e) {
+      e.preventDefault();
+      const name = document.getElementById('app-name').value.trim();
+      const gameId = document.getElementById('app-id').value.trim();
+      const pass = document.getElementById('app-pass').value.trim();
+      const reason = document.getElementById('app-reason').value.trim();
+
+      if (!name || !gameId || !pass) {
+        showToast('Заповніть усі обов\'язкові поля!', 'error');
+        return;
+      }
+      const newApp = {
+        id: 'app-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        name, gameId, pass, reason,
+        status: 'pending',
+        createdAt: new Date().toLocaleString('uk-UA')
+      };
+      state.applications.unshift(newApp);
+      saveState();
+      await sendApplicationToCloud(newApp);
+      e.target.reset();
+      playAlertSound();
+      showOverlayAlert('✅', 'Заявку успішно подано!', `Кандидат: ${name} (ID: ${gameId})\nОчікуйте розгляду керівництвом ДСНС.`, 'from-emerald-500 to-teal-600');
+      renderApp();
+    }
+
+    function logout() {
+      currentUserId = null;
+      localStorage.removeItem(SESSION_KEY);
+      renderApp();
+    }
+
+    function renderAuth() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4">
+          <div class="w-full max-w-md glass rounded-3xl p-6 sm:p-8 space-y-6">
+            <div class="text-center space-y-2">
+              <div class="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-3xl shadow-lg">🚒</div>
+              <h1 class="text-xl font-black text-white">ГУ ДСНС України у м. Бориспіль</h1>
+              <p class="text-xs text-slate-400">UKRAINE GTA 02 · Кадрова інформаційна система</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/70 p-1 rounded-2xl border border-slate-800">
+              <button onclick="switchLoginTab('login')" class="py-2 rounded-xl text-xs font-bold transition ${loginTab==='login' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'}">Вхід у кабінет</button>
+              <button onclick="switchLoginTab('apply')" class="py-2 rounded-xl text-xs font-bold transition ${loginTab==='apply' ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'}">Заявка на вступ</button>
+            </div>
+
+            ${loginTab === 'login' ? `
+              <form onsubmit="handleLogin(event)" class="space-y-3">
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Нікнейм (Ім'я та Прізвище)</label>
+                  <input id="login-nick" class="input-dark mt-1" placeholder="Наприклад: Богдан маленький" required />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Ігровий ID</label>
+                  <input id="login-id" class="input-dark mt-1" placeholder="6915374" required />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Пароль</label>
+                  <input id="login-pass" type="password" class="input-dark mt-1" placeholder="••••••••" required />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:opacity-95 text-white font-bold text-sm shadow-lg transition">Увійти до системи</button>
+              </form>
+            ` : `
+              <form onsubmit="handleApply(event)" class="space-y-3">
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Нікнейм (Ім'я та Прізвище)</label>
+                  <input id="app-name" class="input-dark mt-1" placeholder="Іван Петренко" required />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Ігровий ID</label>
+                  <input id="app-id" class="input-dark mt-1" placeholder="1234567" required />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Придумайте пароль для входу</label>
+                  <input id="app-pass" type="password" class="input-dark mt-1" placeholder="Мінімум 4 символи" required />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Чому хочете вступити до ДСНС?</label>
+                  <textarea id="app-reason" rows="2" class="input-dark mt-1" placeholder="Коротко про себе..."></textarea>
+                </div>
+                <button type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:opacity-95 text-white font-bold text-sm shadow-lg transition">Подати заявку</button>
+              </form>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. НАВІГАЦІЯ ТА ОСНОВНІ РОЗДІЛИ
+    // =========================================================================
+    function setTab(tab) {
+      currentTab = tab;
+      renderApp();
+    }
+
+    function getNavItems(member) {
+      const high = isHighCommand(member);
+      const pendingApps = state.applications.filter(a => a.status === 'pending').length;
+      return [
+        { id: 'dashboard', label: 'Головна', icon: '🏠' },
+        { id: 'personnel', label: 'Особовий склад', icon: '👥' },
+        ...(high ? [{ id: 'applications', label: 'Заявки на вступ', icon: '📩', badge: pendingApps }] : []),
+        { id: 'tasks', label: 'Завдання', icon: '📋' },
+        { id: 'bank', label: 'Банк / Премії', icon: '💰' },
+        { id: 'fleet', label: 'Автопарк ДСНС', icon: '🚒' },
+        { id: 'inspections', label: 'Накази / Акти', icon: '📄' },
+        { id: 'vacations', label: 'Відпустка / Неактив', icon: '🏖️' },
+        ...(high ? [{ id: 'blacklist', label: 'Чорний список', icon: '⛔' }] : []),
+        { id: 'profile', label: 'Профіль / Підпис', icon: '✍️' }
+      ];
+    }
+
+    function renderApp() {
+      const appEl = document.getElementById('app');
+      const member = getCurrentMember();
+      if (!member) {
+        appEl.innerHTML = renderAuth();
+        return;
+      }
+      const nav = getNavItems(member);
+      appEl.innerHTML = `
+        <div class="min-h-screen flex flex-col lg:flex-row">
+          <aside class="lg:w-64 glass border-b lg:border-b-0 lg:border-r border-slate-800/80 p-4 flex flex-col justify-between gap-4">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-lg">🚒</div>
+                  <div>
+                    <div class="text-xs font-black text-white leading-tight">ДСНС Бориспіль</div>
+                    <div class="text-[10px] text-emerald-400 font-semibold">● Live-синхронізація</div>
+                  </div>
+                </div>
+              </div>
+              <nav class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+                ${nav.map(item => `
+                  <button onclick="setTab('${item.id}')" class="whitespace-nowrap flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition ${currentTab===item.id ? 'bg-sky-600 text-white shadow' : 'text-slate-300 hover:bg-slate-800/80'}">
+                    <span class="flex items-center gap-2"><span>${item.icon}</span><span>${item.label}</span></span>
+                    ${item.badge > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px]">${item.badge}</span>` : ''}
+                  </button>
+                `).join('')}
+              </nav>
+            </div>
+            <div class="border-t border-slate-800 pt-3 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${member.name}</div>
+                <div class="text-[10px] text-slate-400">${member.rank} · ID ${member.gameId}</div>
+              </div>
+              <button onclick="logout()" class="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-300 text-xs font-bold">Вийти</button>
+            </div>
+          </aside>
+          <main class="flex-1 p-4 sm:p-6 overflow-y-auto">
+            <div class="max-w-5xl mx-auto space-y-5">
+              ${renderMainContent(member)}
+            </div>
+          </main>
+        </div>
+      `;
+      if (currentTab === 'profile') initSignatureCanvas();
+    }
+
+    function renderMainContent(member) {
+      switch (currentTab) {
+        case 'dashboard': return renderDashboard(member);
+        case 'personnel': return renderPersonnel(member);
+        case 'applications': return renderApplications();
+        case 'tasks': return renderTasks(member);
+        case 'bank': return renderBank(member);
+        case 'fleet': return renderFleet(member);
+        case 'inspections': return renderInspections(member);
+        case 'vacations': return renderVacations(member);
+        case 'blacklist': return renderBlacklist();
+        case 'profile': return renderProfile(member);
+        default: return renderDashboard(member);
+      }
+    }
+
+    // --- ГОЛОВНА ---
+    function renderDashboard(member) {
+      const activeFleet = state.fleet.filter(v => v.busy).length;
+      const pendingApps = state.applications.filter(a => a.status === 'pending').length;
+      return `
+        <div class="glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-black text-white">Вітаємо, ${member.name}!</h2>
+            <p class="text-xs text-slate-400">Ваш статус: ${getRankBadge(member.rank)} · Підрозділ: <span class="text-sky-300 font-bold">${member.division}</span></p>
+          </div>
+          <div class="text-right">
+            <div class="text-[11px] text-slate-400">Ваш баланс</div>
+            <div class="text-lg font-black text-emerald-400">${formatMoney(member.balance)}</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Особовий склад</div><div class="text-2xl font-black text-white mt-1">${state.personnel.length}</div></div>
+          <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Нових заявок</div><div class="text-2xl font-black text-sky-400 mt-1">${pendingApps}</div></div>
+          <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Техніка на виїзді</div><div class="text-2xl font-black text-orange-400 mt-1">${activeFleet} / ${state.fleet.length}</div></div>
+          <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Ваші догани</div><div class="text-2xl font-black ${member.reprimands>0 ? 'text-rose-400' : 'text-emerald-400'} mt-1">${member.reprimands} / 3</div></div>
+        </div>
+      `;
+    }
+
+    // --- ОСОБОВИЙ СКЛАД ---
+    function renderPersonnel(member) {
+      const high = isHighCommand(member);
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-extrabold text-white">Особовий склад (${state.personnel.length})</h2>
+          <div class="space-y-2.5">
+            ${state.personnel.map(p => `
+              <div class="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-bold text-white">${p.name}</span>
+                    <span class="text-[11px] text-slate-400">ID: ${p.gameId}</span>
+                    ${getRankBadge(p.rank)}
+                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-sky-300 font-semibold">${p.division}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-400">Догани: <span class="${p.reprimands>0?'text-rose-400 font-bold':'text-emerald-400'}">${p.reprimands}/3</span> · Баланс: ${formatMoney(p.balance)}</div>
+                </div>
+                ${high && p.id !== member.id ? `
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <select onchange="setMemberRank('${p.id}', this.value)" class="input-dark !w-auto !py-1.5 !text-xs">
+                      ${RANKS.map(r => `<option value="${r}" ${p.rank===r?'selected':''}>${r}</option>`).join('')}
+                    </select>
+                    <select onchange="setMemberDivision('${p.id}', this.value)" class="input-dark !w-auto !py-1.5 !text-xs">
+                      ${DIVISIONS.map(d => `<option value="${d}" ${p.division===d?'selected':''}>${d}</option>`).join('')}
+                    </select>
+                    <button onclick="addReprimand('${p.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold">+1 Догана</button>
+                    <button onclick="removeReprimand('${p.id}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">-1</button>
+                    <button onclick="fireMember('${p.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-bold">Звільнити</button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        ${high ? `
+          <div class="glass rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-white">Звільнені (${state.fired.length})</h3>
+              ${state.fired.length ? `<button onclick="clearFiredList()" class="px-3 py-1 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-bold">Очистити список</button>` : ''}
+            </div>
+            ${state.fired.length ? state.fired.map(f => `<div class="text-xs text-slate-300 border-b border-slate-800 pb-2">${f.name} (ID: ${f.gameId}) — <span class="text-rose-400">${f.reason}</span> · ${f.date}</div>`).join('') : `<div class="text-xs text-slate-500">Список порожній.</div>`}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function setMemberRank(id, rank) {
+      const m = state.personnel.find(p => p.id === id);
+      if (!m) return;
+      m.rank = rank;
+      pushNotif(m.id, 'Зміна звання', `Ваше нове звання: ${rank}`, 'sky');
+      saveState(); renderApp();
+    }
+
+    function setMemberDivision(id, division) {
+      const m = state.personnel.find(p => p.id === id);
+      if (!m) return;
+      m.division = division;
+      pushNotif(m.id, 'Переведення у підрозділ', `Вас переведено до підрозділу: ${division}`, 'sky');
+      saveState(); renderApp();
+    }
+
+    function addReprimand(id) {
+      const m = state.personnel.find(p => p.id === id);
+      if (!m) return;
+      openModal(`Видати догану: ${m.name}`, `
+        <div class="space-y-3">
+          <select id="rep-reason" class="input-dark">${REPRIMAND_REASONS.map(r => `<option>${r}</option>`).join('')}</select>
+          <button onclick="confirmReprimand('${id}')" class="w-full py-2.5 rounded-xl bg-amber-600 text-white text-xs font-bold">Підтвердити догану</button>
+        </div>
+      `);
+    }
+
+    function confirmReprimand(id) {
+      const m = state.personnel.find(p => p.id === id);
+      if (!m) return;
+      const reason = document.getElementById('rep-reason').value;
+      m.reprimands = Math.min(3, (m.reprimands || 0) + 1);
+      pushNotif(m.id, 'Отримано догану', `У вас тепер ${m.reprimands}/3 доган.\nПричина: ${reason}`, 'rose');
+      if (m.reprimands >= 3) {
+        state.personnel = state.personnel.filter(p => p.id !== id);
+        state.fired.unshift({ memberId: m.id, name: m.name, gameId: m.gameId, reason: '3/3 доган', date: new Date().toLocaleDateString('uk-UA') });
+      }
+      closeModal(); saveState(); renderApp();
+    }
+
+    function removeReprimand(id) {
+      const m = state.personnel.find(p => p.id === id);
+      if (!m || m.reprimands <= 0) return;
+      m.reprimands -= 1;
+      pushNotif(m.id, 'Знято догану', `У вас залишилось ${m.reprimands}/3 доган.`, 'emerald');
+      saveState(); renderApp();
+    }
+
+    function fireMember(id) {
+      const m = state.personnel.find(p => p.id === id);
+      if (!m) return;
+      openModal(`Звільнення: ${m.name}`, `
+        <div class="space-y-3">
+          <select id="fire-reason" class="input-dark">${FIRE_REASONS.map(r => `<option>${r}</option>`).join('')}</select>
+          <button onclick="confirmFire('${id}')" class="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Підтвердити звільнення</button>
+        </div>
+      `);
+    }
+
+    function confirmFire(id) {
+      const m = state.personnel.find(p => p.id === id);
+      if (!m) return;
+      const reason = document.getElementById('fire-reason').value;
+      state.personnel = state.personnel.filter(p => p.id !== id);
+      state.fired.unshift({ memberId: m.id, name: m.name, gameId: m.gameId, reason, date: new Date().toLocaleDateString('uk-UA') });
+      closeModal(); saveState(); renderApp();
+    }
+
+    function clearFiredList() {
+      state.fired = [];
+      saveState(); renderApp();
+    }
+
+    // --- ЗАЯВКИ НА ВСТУП ---
+    function renderApplications() {
+      const apps = state.applications || [];
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-white">Заявки на вступ до ДСНС</h2>
+              <p class="text-[11px] text-slate-400">${appsChannelStatus}</p>
+            </div>
+            <button onclick="loadRecentApplications().then(() => renderApp())" class="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-xs font-bold">🔄 Оновити зараз</button>
+          </div>
+          <div class="space-y-2.5">
+            ${apps.length ? apps.map(a => `
+              <div class="rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="text-sm font-bold text-white">${a.name} <span class="text-xs text-slate-400">(ID: ${a.gameId})</span></div>
+                  <div class="text-xs text-slate-400">${a.reason || 'Без коментаря'} · ${a.createdAt || ''}</div>
+                </div>
+                ${a.status === 'pending' ? `
+                  <div class="flex gap-2">
+                    <button onclick="approveApp('${a.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Прийняти</button>
+                    <button onclick="rejectApp('${a.id}')" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Відхилити</button>
+                  </div>
+                ` : `<span class="text-xs font-bold ${a.status==='approved'?'text-emerald-400':'text-rose-400'}">${a.status==='approved'?'Прийнято':'Відхилено'}</span>`}
+              </div>
+            `).join('') : `<div class="text-xs text-slate-400">Заявок поки немає.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function approveApp(id) {
+      const a = state.applications.find(x => x.id === id);
+      if (!a) return;
+      a.status = 'approved';
+      if (!state.personnel.some(p => String(p.gameId) === String(a.gameId))) {
+        state.personnel.push({
+          id: 'u-' + Date.now(), name: a.name, gameId: a.gameId, pass: a.pass,
+          rank: 'Рядовий', division: 'ОРСЗН', reprimands: 0, balance: 0, signature: ''
+        });
+      }
+      saveState(); renderApp();
+      showToast(`Кандидата ${a.name} прийнято в ДСНС!`, 'success');
+    }
+
+    function rejectApp(id) {
+      const a = state.applications.find(x => x.id === id);
+      if (!a) return;
+      a.status = 'rejected';
+      saveState(); renderApp();
+    }
+
+    // --- ЗАВДАННЯ ---
+    function renderTasks(member) {
+      const high = isHighCommand(member);
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Завдання</h2>
+            ${high && state.tasks.length ? `<button onclick="state.tasks=[];saveState();renderApp()" class="px-3 py-1 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-bold">Очистити завдання</button>` : ''}
+          </div>
+          ${high ? `
+            <form onsubmit="addTask(event)" class="grid sm:grid-cols-4 gap-2">
+              <select id="task-target" class="input-dark">${state.personnel.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
+              <input id="task-title" class="input-dark" placeholder="Опис завдання" required />
+              <select id="task-reward" class="input-dark">${BONUS_AMOUNTS.map(v => `<option value="${v}">${formatMoney(v)}</option>`).join('')}</select>
+              <button type="submit" class="rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold py-2.5">Видати завдання</button>
+            </form>
+          ` : ''}
+          <div class="space-y-2">
+            ${state.tasks.length ? state.tasks.map(t => `
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between gap-2">
+                <div class="text-xs"><span class="font-bold text-white">${t.targetName}</span>: ${t.title} <span class="text-emerald-400 font-bold">(${formatMoney(t.reward)})</span></div>
+                ${high ? `<button onclick="state.tasks=state.tasks.filter(x=>x.id!=='${t.id}');saveState();renderApp()" class="text-rose-400 text-xs font-bold">✕</button>` : ''}
+              </div>
+            `).join('') : `<div class="text-xs text-slate-400">Активних завдань немає.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function addTask(e) {
+      e.preventDefault();
+      const targetId = document.getElementById('task-target').value;
+      const title = document.getElementById('task-title').value.trim();
+      const reward = Number(document.getElementById('task-reward').value);
+      const target = state.personnel.find(p => p.id === targetId);
+      if (!target || !title) return;
+      state.tasks.unshift({ id: 't-' + Date.now(), targetId, targetName: target.name, title, reward });
+      pushNotif(target.id, 'Нове завдання!', `Вам видано завдання:\n${title}\nВинагорода: ${formatMoney(reward)}`, 'amber');
+      saveState(); renderApp();
+    }
+
+    // --- БАНК / ПРЕМІЇ ---
+    function renderBank(member) {
+      const high = isHighCommand(member);
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-white">Банк / Премії</h2>
+            ${high && state.bonuses.length ? `<button onclick="state.bonuses=[];saveState();renderApp()" class="px-3 py-1 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-bold">Очистити історію</button>` : ''}
+          </div>
+          ${high ? `
+            <form onsubmit="addBonus(event)" class="grid sm:grid-cols-4 gap-2">
+              <select id="bonus-target" class="input-dark">${state.personnel.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
+              <select id="bonus-amount" class="input-dark">${BONUS_AMOUNTS.map(v => `<option value="${v}">${formatMoney(v)}</option>`).join('')}</select>
+              <input id="bonus-note" class="input-dark" placeholder="Коментар (за що)" />
+              <button type="submit" class="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2.5">Видати премію</button>
+            </form>
+          ` : ''}
+          <div class="space-y-2">
+            ${state.bonuses.length ? state.bonuses.map(b => `
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between gap-2">
+                <div class="text-xs"><span class="font-bold text-white">${b.targetName}</span> · <span class="text-emerald-400 font-bold">+${formatMoney(b.amount)}</span> ${b.note ? `— ${b.note}` : ''}</div>
+                ${high ? `<button onclick="state.bonuses=state.bonuses.filter(x=>x.id!=='${b.id}');saveState();renderApp()" class="text-rose-400 text-xs font-bold">✕</button>` : ''}
+              </div>
+            `).join('') : `<div class="text-xs text-slate-400">Історія премій порожня.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function addBonus(e) {
+      e.preventDefault();
+      const targetId = document.getElementById('bonus-target').value;
+      const amount = Number(document.getElementById('bonus-amount').value);
+      const note = document.getElementById('bonus-note').value.trim();
+      const target = state.personnel.find(p => p.id === targetId);
+      if (!target) return;
+      target.balance = (target.balance || 0) + amount;
+      state.bonuses.unshift({ id: 'b-' + Date.now(), targetId, targetName: target.name, amount, note });
+      pushNotif(target.id, 'Вам нараховано премію!', `Сума: ${formatMoney(amount)}${note ? `\nЗа що: ${note}` : ''}`, 'emerald');
+      saveState(); renderApp();
+    }
+
+    // --- АВТОПАРК ДСНС ---
+    function renderFleet() {
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Автопарк ДСНС (3× Mercedes Atego)</h2>
+            <p class="text-xs text-slate-400">Регламент: на виклик рекомендовано відправляти екіпаж від 2 бійців. Таймер веде облік часу виїзду.</p>
+          </div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${state.fleet.map(v => `
+              <div class="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-sm font-bold text-white">${v.name}</div>
+                    <div class="text-[11px] text-slate-400">${v.type}</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${v.busy ? 'bg-orange-500/20 text-orange-300' : 'bg-emerald-500/20 text-emerald-300'}">${v.busy ? 'На виїзді' : 'Вільна'}</span>
+                </div>
+                ${v.busy ? `
+                  <div class="text-[11px] text-slate-300">Екіпаж: ${v.crew.join(', ')}</div>
+                  <div class="text-sm font-mono font-bold text-orange-400" data-fleet-timer="${v.id}">${formatDuration(Date.now() - v.startedAt)}</div>
+                  <button onclick="finishFleetCall('${v.id}')" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Завершити виїзд</button>
+                ` : `
+                  <button onclick="openFleetModal('${v.id}')" class="w-full py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold">🚨 На виклик (обрати екіпаж)</button>
+                `}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function openFleetModal(vehicleId) {
+      const v = state.fleet.find(x => x.id === vehicleId);
+      if (!v) return;
+      openModal(`Виїзд: ${v.name}`, `
+        <div class="space-y-3">
+          <div class="text-xs text-slate-300">Оберіть екіпаж:</div>
+          <div class="space-y-1.5 max-h-48 overflow-y-auto">
+            ${state.personnel.map(p => `
+              <label class="flex items-center gap-2 text-xs text-white bg-slate-900/80 p-2 rounded-xl">
+                <input type="checkbox" value="${p.name}" class="fleet-crew-cb" />
+                <span>${p.name} (${p.rank})</span>
+              </label>
+            `).join('')}
+          </div>
+          <button onclick="dispatchFleet('${vehicleId}')" class="w-full py-2.5 rounded-xl bg-orange-600 text-white text-xs font-bold">Продовжити (відправити)</button>
+        </div>
+      `);
+    }
+
+    function dispatchFleet(vehicleId) {
+      const v = state.fleet.find(x => x.id === vehicleId);
+      const crew = [...document.querySelectorAll('.fleet-crew-cb:checked')].map(el => el.value);
+      if (!crew.length) { showToast('Оберіть хоча б одного співробітника!', 'error'); return; }
+      v.busy = true; v.crew = crew; v.startedAt = Date.now();
+      closeModal(); saveState(); renderApp();
+    }
+
+    function finishFleetCall(vehicleId) {
+      const v = state.fleet.find(x => x.id === vehicleId);
+      if (!v) return;
+      v.busy = false; v.crew = []; v.startedAt = null;
+      saveState(); renderApp();
+    }
+
+    setInterval(() => {
+      state.fleet.filter(v => v.busy && v.startedAt).forEach(v => {
+        const el = document.querySelector(`[data-fleet-timer="${v.id}"]`);
+        if (el) el.textContent = formatDuration(Date.now() - v.startedAt);
+      });
+    }, 1000);
+
+    // --- ВІДПУСТКА / НЕАКТИВ ---
+    function renderVacations() {
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-extrabold text-white">🏖️ Відпустка / Неактив</h2>
+          <form onsubmit="addVacation(event)" class="grid sm:grid-cols-4 gap-2">
+            <select id="vac-member" class="input-dark">${state.personnel.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
+            <input id="vac-from" type="date" class="input-dark" required />
+            <input id="vac-to" type="date" class="input-dark" required />
+            <input id="vac-reason" class="input-dark" placeholder="Причина" required />
+            <button type="submit" class="sm:col-span-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">Оформити відпустку</button>
+          </form>
+          <div class="space-y-2">
+            ${state.vacations.length ? state.vacations.map(v => `
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between text-xs">
+                <div><span class="font-bold text-white">${v.name}</span> · ${v.from} — ${v.to} · <span class="text-slate-400">${v.reason}</span></div>
+                <button onclick="state.vacations=state.vacations.filter(x=>x.id!=='${v.id}');saveState();renderApp()" class="text-rose-400 font-bold">Завершити</button>
+              </div>
+            `).join('') : `<div class="text-xs text-slate-400">Активних відпусток немає.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function addVacation(e) {
+      e.preventDefault();
+      const memberId = document.getElementById('vac-member').value;
+      const from = document.getElementById('vac-from').value;
+      const to = document.getElementById('vac-to').value;
+      const reason = document.getElementById('vac-reason').value.trim();
+      const m = state.personnel.find(p => p.id === memberId);
+      if (!m) return;
+      state.vacations.unshift({ id: 'vac-' + Date.now(), memberId, name: m.name, from, to, reason });
+      pushNotif(m.id, 'Відпустка оформлена', `Період: ${from} — ${to}\nПричина: ${reason}`, 'sky');
+      saveState(); renderApp();
+    }
+
+    // --- ЧОРНИЙ СПИСОК ---
+    function renderBlacklist() {
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-extrabold text-white">⛔ Чорний список (ЧС)</h2>
+          <form onsubmit="addToBlacklist(event)" class="grid sm:grid-cols-3 gap-2">
+            <select id="bl-member" class="input-dark">${state.personnel.filter(p => p.gameId !== '6915374').map(p => `<option value="${p.id}">${p.name} (ID: ${p.gameId})</option>`).join('')}</select>
+            <select id="bl-term" class="input-dark">
+              <option>7 днів</option><option>14 днів</option><option>30 днів</option><option>60 днів</option><option>90 днів</option><option>Назавжди</option>
+            </select>
+            <input id="bl-reason" class="input-dark" placeholder="Причина ЧС" required />
+            <button type="submit" class="sm:col-span-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Внести до ЧС</button>
+          </form>
+          <div class="space-y-2">
+            ${state.blacklist.length ? state.blacklist.map(b => `
+              <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between text-xs">
+                <div><span class="font-bold text-white">${b.name}</span> (ID: ${b.gameId}) · <span class="text-rose-400">${b.term}</span> — ${b.reason}</div>
+                <button onclick="state.blacklist=state.blacklist.filter(x=>x.id!=='${b.id}');saveState();renderApp()" class="text-emerald-400 font-bold">Зняти ЧС</button>
+              </div>
+            `).join('') : `<div class="text-xs text-slate-400">Чорний список порожній.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function addToBlacklist(e) {
+      e.preventDefault();
+      const memberId = document.getElementById('bl-member').value;
+      const term = document.getElementById('bl-term').value;
+      const reason = document.getElementById('bl-reason').value.trim();
+      const m = state.personnel.find(p => p.id === memberId);
+      if (!m) return;
+      state.blacklist.unshift({ id: 'bl-' + Date.now(), memberId: m.id, name: m.name, gameId: m.gameId, term, reason });
+      state.personnel = state.personnel.filter(p => p.id !== memberId);
+      saveState(); renderApp();
+    }
+
+    // --- ПЕРЕВІРКИ / НАКАЗИ / АКТИ ---
+    function renderInspections(member) {
+      const d = state.docDraft;
+      const sig = member.signature ? `<img src="${member.signature}" style="height:44px;margin:0 auto;" />` : '_________________';
+      const bodyHtml = d.mode === 'order' ? `
+        <div style="text-align:center;font-weight:bold;font-size:15px;">МІНІСТЕРСТВО ВНУТРІШНІХ СПРАВ УКРАЇНИ</div>
+        <div style="text-align:center;font-weight:bold;font-size:17px;">ГОЛОВНЕ УПРАВЛІННЯ ДСНС УКРАЇНИ У М. БОРИСПІЛЬ</div>
+        <div style="text-align:center;font-size:12px;margin-bottom:12px;">Департамент нагляду за безпекою (ДНБ) · вул. Київський Шлях, м. Бориспіль</div>
+        <hr style="border:1px solid #000;margin:12px 0;" />
+        <div style="text-align:center;font-weight:bold;font-size:18px;letter-spacing:3px;">Н А К А З</div>
+        <div style="text-align:center;font-size:13px;margin-bottom:16px;">м. Бориспіль &nbsp;&nbsp; ${d.date} &nbsp;&nbsp; ${d.docNumber}</div>
+        <p><b>Про проведення ${d.checkType.toLowerCase()}ї перевірки стану пожежної та техногенної безпеки на об'єктах: ${d.faction}</b></p>
+        <p><b>НАКАЗУЮ:</b></p>
+        <ol>
+          <li>Провести ${d.checkType.toLowerCase()} перевірку стану пожежної та техногенної безпеки в <b>${d.faction}</b>.</li>
+          <li>Затвердити склад комісії ДНБ: <b>${d.commission}</b>.</li>
+          <li>Комісії перевірити вогнегасники, сигналізацію, гідранти, евакуаційні виходи та журнали інструктажів.</li>
+          <li>За результатами перевірки скласти офіційний Акт та надати на затвердження Генералу ДСНС <b>Богдан маленький</b>.</li>
+        </ol>
+      ` : `
+        <div style="text-align:center;font-weight:bold;font-size:15px;">МІНІСТЕРСТВО ВНУТРІШНІХ СПРАВ УКРАЇНИ</div>
+        <div style="text-align:center;font-weight:bold;font-size:17px;">ГОЛОВНЕ УПРАВЛІННЯ ДСНС УКРАЇНИ У М. БОРИСПІЛЬ</div>
+        <hr style="border:1px solid #000;margin:12px 0;" />
+        <div style="text-align:center;font-weight:bold;font-size:18px;letter-spacing:2px;">АКТ ПЕРЕВІРКИ</div>
+        <div style="text-align:center;font-size:13px;margin-bottom:16px;">м. Бориспіль &nbsp;&nbsp; ${d.date} &nbsp;&nbsp; ${d.docNumber}</div>
+        <p><b>Об'єкт перевірки:</b> ${d.faction}</p>
+        <p><b>Тип перевірки:</b> ${d.checkType}</p>
+        <p><b>Склад комісії:</b> ${d.commission}</p>
+        <p><b>Перевірені пункти:</b></p>
+        <ul>
+          <li>Наявність та справність вогнегасників — перевірено</li>
+          <li>Робота пожежної сигналізації — перевірено</li>
+          <li>Стан гідрантів та евакуаційних виходів — перевірено</li>
+          <li>Ведення журналів інструктажів — перевірено</li>
+        </ul>
+        <p><b>Підсумкова оцінка:</b> ${d.grade}</p>
+        <p><b>Виявлені порушення / Припис:</b> ${d.notes}</p>
+      `;
+
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex gap-2">
+              <button onclick="state.docDraft.mode='order';saveState();renderApp()" class="px-3 py-2 rounded-xl text-xs font-bold ${d.mode==='order'?'bg-orange-600 text-white':'bg-slate-800 text-slate-300'}">Наказ про перевірку</button>
+              <button onclick="state.docDraft.mode='act';saveState();renderApp()" class="px-3 py-2 rounded-xl text-xs font-bold ${d.mode==='act'?'bg-orange-600 text-white':'bg-slate-800 text-slate-300'}">Акт перевірки</button>
+            </div>
+            <button onclick="downloadDocWord()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">↓ Скачати Word (.doc)</button>
+          </div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <select onchange="state.docDraft.faction=this.value;saveState();renderApp()" class="input-dark">${FACTIONS_LIST.map(f => `<option ${d.faction===f?'selected':''}>${f}</option>`).join('')}</select>
+            <input value="${d.docNumber}" oninput="state.docDraft.docNumber=this.value;saveState();renderDocPreview()" class="input-dark" placeholder="Номер" />
+            <input type="date" value="${d.date}" onchange="state.docDraft.date=this.value;saveState();renderApp()" class="input-dark" />
+            <select onchange="state.docDraft.checkType=this.value;saveState();renderApp()" class="input-dark">
+              <option ${d.checkType==='Планова'?'selected':''}>Планова</option>
+              <option ${d.checkType==='Позапланова'?'selected':''}>Позапланова</option>
+            </select>
+            <input value="${d.commission}" oninput="state.docDraft.commission=this.value;saveState();" class="input-dark sm:col-span-2" placeholder="Склад комісії ДНБ" />
+            <select onchange="state.docDraft.grade=this.value;saveState();renderApp()" class="input-dark sm:col-span-2">
+              <option ${d.grade.startsWith('5/5')?'selected':''}>5/5 — Відмінно (порушень не виявлено)</option>
+              <option ${d.grade.startsWith('4/5')?'selected':''}>4/5 — Добре (незначні зауваження)</option>
+              <option ${d.grade.startsWith('3/5')?'selected':''}>3/5 — Задовільно (є порушення)</option>
+              <option ${d.grade.startsWith('2/5')?'selected':''}>2/5 — Незадовільно (критичні порушення)</option>
+            </select>
+            <textarea oninput="state.docDraft.notes=this.value;saveState();" rows="2" class="input-dark sm:col-span-4" placeholder="Виявлені порушення / Припис">${d.notes}</textarea>
+          </div>
+          <div id="doc-preview-box" class="doc-a4">
+            ${bodyHtml}
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:34px;font-size:13px;">
+              <div><b>${member.rank} служби<br>цивільного захисту</b></div>
+              <div style="text-align:center;">${sig}<div style="font-size:11px;">(підпис)</div></div>
+              <div><b>${member.name}</b></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function downloadDocWord() {
+      const box = document.getElementById('doc-preview-box');
+      if (!box) return;
+      const html = `<html><head><meta charset="utf-8"></head><body>${box.innerHTML}</body></html>`;
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.docDraft.mode === 'order' ? 'Nakaz' : 'Akt'}_DSNS.doc`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // --- ПРОФІЛЬ / ПІДПИС ---
+    function renderProfile(member) {
+      return `
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-extrabold text-white">✍️ Профіль / Особистий підпис</h2>
+          <p class="text-xs text-slate-400">Намалюйте підпис мишкою/пальцем на білому полі або завантажте готове зображення підпису (PNG/JPG).</p>
+          <div class="bg-white rounded-2xl p-2 border-2 border-slate-700">
+            <canvas id="sig-canvas" class="w-full h-40 cursor-crosshair touch-none"></canvas>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="saveSignature()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Зберегти підпис</button>
+            <button onclick="clearSignatureCanvas()" class="px-4 py-2 rounded-xl bg-slate-700 text-white text-xs font-bold">Очистити</button>
+            <label class="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer">
+              📁 Завантажити фото підпису
+              <input type="file" accept="image/*" class="hidden" onchange="uploadSignatureFile(event)" />
+            </label>
+          </div>
+          ${member.signature ? `<div class="text-xs text-emerald-400">Поточний збережений підпис:<div class="bg-white inline-block p-2 rounded-xl mt-2"><img src="${member.signature}" class="h-14" /></div></div>` : ''}
+        </div>
+      `;
+    }
+
+    let sigCtx = null, sigDrawing = false;
+    function initSignatureCanvas() {
+      const canvas = document.getElementById('sig-canvas');
+      if (!canvas) return;
+      canvas.width = canvas.offsetWidth || 500;
+      canvas.height = canvas.offsetHeight || 160;
+      sigCtx = canvas.getContext('2d');
+      sigCtx.strokeStyle = '#0f172a';
+      sigCtx.lineWidth = 2.5;
+      sigCtx.lineCap = 'round';
+      const pos = (e) => {
+        const r = canvas.getBoundingClientRect();
+        const pt = e.touches ? e.touches[0] : e;
+        return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+      };
+      const start = (e) => { sigDrawing = true; const p = pos(e); sigCtx.beginPath(); sigCtx.moveTo(p.x, p.y); e.preventDefault(); };
+      const move = (e) => { if (!sigDrawing) return; const p = pos(e); sigCtx.lineTo(p.x, p.y); sigCtx.stroke(); e.preventDefault(); };
+      const end = () => { sigDrawing = false; };
+      canvas.onmousedown = start; canvas.onmousemove = move; window.onmouseup = end;
+      canvas.ontouchstart = start; canvas.ontouchmove = move; canvas.ontouchend = end;
+    }
+
+    function clearSignatureCanvas() {
+      const c = document.getElementById('sig-canvas');
+      if (c && sigCtx) sigCtx.clearRect(0, 0, c.width, c.height);
+    }
+
+    function saveSignature() {
+      const c = document.getElementById('sig-canvas');
+      const m = getCurrentMember();
+      if (!c || !m) return;
+      m.signature = c.toDataURL('image/png');
+      saveState(); renderApp();
+      showToast('Підпис збережено!', 'success');
+    }
+
+    function uploadSignatureFile(e) {
+      const file = e.target.files[0];
+      const m = getCurrentMember();
+      if (!file || !m) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        m.signature = reader.result;
+        saveState(); renderApp();
+        showToast('Фото підпису завантажено!', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    window.onload = () => {
+      // Позначити старі сповіщення як уже переглянуті при першому запуску
+      state.notifications.forEach(n => seenNotifIds.add(n.id));
+      renderApp();
+      listenIncomingApplications();
+    };
+  </script>
+</body>
+</html>
